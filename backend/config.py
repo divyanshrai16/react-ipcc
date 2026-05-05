@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     PORT: int = 8000
 
     # Switch to Postgres for bulletproof, multi-worker-safe state
-    DATABASE_URL: str = "postgresql+asyncpg://admin:supersecretpassword@localhost:5432/proctorshield"
+    DATABASE_URL: str = "postgresql+asyncpg://erpipcc:QW%40ljgfryinvc2026@103.86.177.181:5437/erp_ipcc_db"
 
     JWT_SECRET: str = "proctorshield-dev-secret-change-in-production"
     JWT_ALGORITHM: str = "HS256"

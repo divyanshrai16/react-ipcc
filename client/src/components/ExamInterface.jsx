@@ -56,7 +56,7 @@ export default function ExamInterface({ studentName = 'Student', sessionData = n
       try {
         setQuestionsLoading(true);
         const res = await fetch(
-          `/student/questions/${sessionData.examId}`,
+          `/api/v1/student/questions/${sessionData.examId}`,
           {
             headers: {
               'Authorization': `Bearer ${sessionData.erpToken}`,
@@ -537,7 +537,7 @@ export default function ExamInterface({ studentName = 'Student', sessionData = n
         }
       });
 
-      const res = await fetch('/student/submit', {
+      const res = await fetch('/api/v1/student/submit', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

@@ -24,7 +24,7 @@ services:
       POSTGRES_PASSWORD: supersecretpassword
       POSTGRES_DB: proctorshield
     ports:
-      - "5435:5432"
+      - "5436:5432"
     volumes:
       - ./local_db_data:/var/lib/postgresql/data
       - ./backend/sql:/docker-entrypoint-initdb.d # Auto-runs our SQL schemas on boot
@@ -111,4 +111,27 @@ services:
       test: ["CMD", "curl", "-f", "http://localhost:2358/languages"]
       interval: 10s
       timeout: 5s
+      retries: 3
+
+  # ─── AI VERIFIER WORKER (scalable) ───
+  # Use `docker compose up --scale ai-verifier=3` to run multiple workers
+  ai-verifier:
+    image: python:3.11-slim
+    restart: always
+    volumes:
+      - ./:/app
+    working_dir: /app
+    command: bash -lc "pip install -r backend/requirements.txt && python backend/workers/ai_verifier_worker.py"
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - DATABASE_URL=postgresql://admin:supersecretpassword@postgres:5432/proctorshield
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "-c", "python -c \"import sys; import importlib; importlib.import_module('backend.workers.ai_verifier_worker')\" || exit 1"]
+      interval: 30s
+      timeout: 10s
       retries: 3

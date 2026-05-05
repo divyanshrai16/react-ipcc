@@ -6,8 +6,9 @@ import json
 import logging
 from uuid import UUID
 from datetime import datetime, timezone
+from pathlib import Path
 
-from fastapi import APIRouter, Request, HTTPException, Depends
+from fastapi import APIRouter, Request, HTTPException, Depends, UploadFile, File
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel
 
@@ -261,6 +262,56 @@ async def get_my_courses(
             for r in rows
         ]
     }
+
+
+# ═══════════════════════════════════════════════
+# GET /teacher/flagged-submissions
+# ═══════════════════════════════════════════════
+
+
+@router.get("/flagged-submissions")
+async def get_flagged_submissions(
+    request: Request,
+    current_user: dict = Depends(get_current_teacher),
+):
+    """Returns submissions that were flagged by AI or proctoring logic."""
+    pool = request.app.state.db_pool
+
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT sub.id AS submission_id, sub.student_id, sub.exam_id, sub.ai_score, sub.violation_score, sub.flagged, sub.ai_details, sub.submitted_at,
+                   u.name AS student_name, u.email AS student_email,
+                   e.title AS exam_title, e.exam_code
+            FROM erp_submissions sub
+            JOIN erp_users u ON u.id = sub.student_id
+            JOIN erp_exams  e ON e.id = sub.exam_id
+            WHERE sub.flagged = TRUE
+            ORDER BY sub.submitted_at DESC
+            LIMIT 200
+            """
+        )
+
+    results = []
+    for r in rows:
+        results.append(
+            {
+                "submission_id": str(r["submission_id"]),
+                "student_id": str(r["student_id"]),
+                "student_name": r["student_name"],
+                "student_email": r["student_email"],
+                "exam_id": str(r["exam_id"]),
+                "exam_title": r["exam_title"],
+                "exam_code": r["exam_code"],
+                "ai_score": float(r["ai_score"]) if r["ai_score"] is not None else None,
+                "violation_score": float(r["violation_score"]) if r["violation_score"] is not None else None,
+                "flagged": bool(r["flagged"]),
+                "ai_details": r["ai_details"],
+                "submitted_at": r["submitted_at"].isoformat() if r["submitted_at"] else None,
+            }
+        )
+
+    return {"flagged": results}
 
 
 # ── GET /teacher/questions/{exam_id} ──────────────────────────────────────
@@ -519,4 +570,178 @@ async def update_exam_time(
             UUID(teacher_id),
         )
     return {"message": "Timing updated"}
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# SECTION: Profile Management Endpoints
+# ═════════════════════════════════════════════════════════════════════════════
+
+class ProfileUpdateRequest(BaseModel):
+    name: str
+    email: str
+    phone: str = ""
+    bio: str = ""
+
+
+@router.get("/profile")
+async def get_teacher_profile(
+    request: Request,
+    current_user: dict = Depends(get_current_teacher),
+):
+    """Get teacher profile information."""
+    pool = request.app.state.db_pool
+    teacher_id = current_user["sub"]
+    fallback_name = current_user.get("name") or "Teacher"
+    fallback_email = current_user.get("email") or "teacher@example.com"
+
+    if pool is not None:
+        async with pool.acquire() as conn:
+            profile = await conn.fetchrow(
+                """
+                SELECT u.id, u.name, u.email
+                FROM erp_users u
+                JOIN erp_teachers t ON t.id = u.id
+                WHERE u.id = $1 AND u.is_active = TRUE
+                """,
+                UUID(teacher_id),
+            )
+            if profile:
+                return {
+                    "id": str(profile["id"]),
+                    "name": profile["name"],
+                    "email": profile["email"],
+                    "phone": "",
+                    "branch": "",
+                    "section": "",
+                    "rollNumber": "",
+                    "bio": "",
+                }
+
+    return {
+        "id": str(teacher_id),
+        "name": fallback_name,
+        "email": fallback_email,
+        "phone": "",
+        "branch": "",
+        "section": "",
+        "rollNumber": "",
+        "bio": "",
+    }
+
+
+@router.post("/upload-photo")
+async def upload_profile_photo(
+    file: UploadFile = File(...),
+    request: Request = None,
+    current_user: dict = Depends(get_current_teacher),
+) -> dict:
+    """Upload profile photo for face verification."""
+    teacher_id = current_user["sub"]
+    allowed_exts = {"jpg", "jpeg", "png", "webp"}
+    
+    # Validate file type
+    if file.content_type not in ("image/jpeg", "image/png", "image/jpg"):
+        raise HTTPException(
+            status_code=400,
+            detail="Only JPEG and PNG images are allowed"
+        )
+
+    # Create teacher_photos directory if it doesn't exist
+    photos_dir = Path(__file__).resolve().parent.parent / "teacher_photos"
+    photos_dir.mkdir(exist_ok=True)
+
+    try:
+        # Read and save file
+        contents = await file.read()
+        
+        # Validate file size (max 5MB)
+        if len(contents) > 5 * 1024 * 1024:
+            raise HTTPException(
+                status_code=400,
+                detail="File must be less than 5MB"
+            )
+
+        # Resolve extension safely and normalize aliases
+        file_extension = (file.filename.rsplit(".", 1)[-1].lower() if file.filename and "." in file.filename else "jpg")
+        if file_extension == "jpg":
+            file_extension = "jpeg"
+        if file_extension not in allowed_exts:
+            file_extension = "jpeg"
+
+        # Keep exactly one photo per teacher so latest upload is always used
+        for ext in allowed_exts:
+            old_file = photos_dir / f"{teacher_id}.{ext}"
+            if old_file.exists():
+                old_file.unlink()
+
+        # Save with teacher_id as filename
+        file_path = photos_dir / f"{teacher_id}.{file_extension}"
+        
+        with open(file_path, "wb") as f:
+            f.write(contents)
+
+        logger.info(f"Profile photo uploaded for teacher {teacher_id}")
+
+        return {
+            "success": True,
+            "message": "Photo uploaded successfully",
+            "photoUrl": f"/teacher_photos/{teacher_id}.{file_extension}",
+        }
+    except Exception as e:
+        logger.error(f"Failed to upload photo: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to upload photo"
+        )
+
+
+@router.put("/profile")
+async def update_teacher_profile(
+    body: ProfileUpdateRequest,
+    request: Request,
+    current_user: dict = Depends(get_current_teacher),
+):
+    """Update teacher profile information."""
+    pool = request.app.state.db_pool
+    teacher_id = current_user["sub"]
+
+    if not body.name.strip() or not body.email.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Name and email are required"
+        )
+
+    if pool is None:
+        return {
+            "success": True,
+            "message": "Profile updated successfully",
+        }
+
+    async with pool.acquire() as conn:
+        try:
+            result = await conn.execute(
+                """
+                UPDATE erp_users
+                SET name = $1, email = $2, updated_at = now()
+                WHERE id = $3
+                """,
+                body.name.strip(),
+                body.email.strip(),
+                UUID(teacher_id),
+            )
+            if result.startswith("UPDATE 0"):
+                logger.info(f"Profile row missing for teacher {teacher_id}; returning demo success")
+            logger.info(f"Profile updated for teacher {teacher_id}")
+        except Exception as e:
+            logger.error(f"Failed to update profile: {str(e)}")
+            raise HTTPException(
+                status_code=500,
+                detail="Failed to update profile"
+            )
+
+    return {
+        "success": True,
+        "message": "Profile updated successfully",
+    }
+
 

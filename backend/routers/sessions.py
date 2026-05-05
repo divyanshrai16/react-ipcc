@@ -1,22 +1,44 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
+import os
+import jwt
 from fastapi.responses import FileResponse
-from services.session_manager import manager
-from mock_erp import get_mock_exam, get_student_photo_path
-from ai_engine import ai
+from backend.services.session_manager import manager
+from backend.ai_engine import ai
 import uuid
 import random
 import string
 import cv2
 import asyncio
 import logging
+from pathlib import Path
 
 logger = logging.getLogger("sessions")
 
 router = APIRouter(prefix="/api/v1/sessions", tags=["sessions"])
+STUDENT_PHOTOS_DIR = Path(__file__).resolve().parent.parent / "student_photos"
+
+# Secret used to validate ERP JWTs when provided by the client
+ERP_JWT_SECRET = os.getenv("ERP_JWT_SECRET", "shared-secret-with-java-erp")
+
+
+def get_student_photo_path(student_id: str) -> str:
+    for ext in ("jpg", "jpeg", "png", "webp"):
+        candidate = STUDENT_PHOTOS_DIR / f"{student_id}.{ext}"
+        if candidate.exists():
+            return str(candidate)
+    return ""
 
 
 def generate_code(length=6):
     return "".join(random.choices(string.ascii_uppercase + string.digits, k=length))
+
+
+def get_mock_exam(exam_id: str):
+    return {
+        "title": f"Demo Exam {exam_id}",
+        "questions": [],
+        "duration_minutes": 60,
+    }
 
 
 def _preload_erp_embedding(student_id):
@@ -152,10 +174,34 @@ async def get_all_active_sessions():
 
 
 @router.get("/student-photo/{student_id}")
-async def get_student_photo(student_id: str):
-    """Serve the student's official college ID photo from the ERP database."""
+async def get_student_photo(student_id: str, request: Request):
+    """Serve the student's official college ID photo.
+
+    If a photo for the requested `student_id` is not present, try to fall back
+    to the student id contained in a supplied Authorization bearer JWT. This
+    helps when the client uses a token-subject that differs from the explicit
+    path param (common in demo flows).
+    """
     photo_path = get_student_photo_path(student_id)
+
+    # If not found, attempt to use JWT subject from Authorization header
+    if not photo_path:
+        auth = request.headers.get("authorization") or request.headers.get("Authorization")
+        if auth and auth.lower().startswith("bearer "):
+            token = auth.split(None, 1)[1]
+            try:
+                payload = jwt.decode(token, ERP_JWT_SECRET, algorithms=["HS256"])
+                alt_sub = payload.get("sub")
+                if alt_sub:
+                    alt_path = get_student_photo_path(alt_sub)
+                    if alt_path:
+                        photo_path = alt_path
+            except Exception:
+                # Do not fail the request on JWT errors; continue to 404 below
+                pass
+
     if not photo_path:
         raise HTTPException(status_code=404, detail="No photo found for student")
+
     media_type = "image/jpeg" if photo_path.endswith((".jpg", ".jpeg")) else "image/png"
-    return FileResponse(photo_path, media_type=media_type)
+    return FileResponse(photo_path, media_type=media_type, headers={"Cache-Control": "no-store"})

@@ -3,8 +3,8 @@ from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
 from sqlalchemy.orm import sessionmaker, declarative_base
 from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey
 
-# 1. THE CONNECTION (That we know works!)
-DATABASE_URL = "postgresql+asyncpg://postgres:2006@localhost:5432/postgres"
+# 1. THE CONNECTION
+DATABASE_URL = "postgresql+asyncpg://erpipcc:QW%40ljgfryinvc2026@103.86.177.181:5437/erp_ipcc_db"
 
 # 2. CREATE ENGINE & SESSION
 engine = create_async_engine(DATABASE_URL, echo=False)

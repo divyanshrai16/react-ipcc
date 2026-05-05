@@ -11,7 +11,7 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("ProctorEngine")
 
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379")
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://admin:supersecretpassword@localhost:5435/proctorshield")
+DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://erpipcc:QW%40ljgfryinvc2026@103.86.177.181:5437/erp_ipcc_db")
 
 STREAM_IN = "raw_ai_detections"
 GROUP_NAME = "logic_swarm"

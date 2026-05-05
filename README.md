@@ -119,7 +119,7 @@ The main FastAPI entrypoint is `backend/main.py`.
 uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-The backend expects PostgreSQL at `localhost:5435` when you use the root Docker Compose file, because the container maps port `5432` to host port `5435`.
+For the ERP-backed setup, the backend should point to `103.86.177.181:5437` with database `erp_ipcc_db` and user `erpipcc`.
 
 ### 5. Install the client dependencies
 
@@ -199,12 +199,43 @@ If you create a `backend/.env`, keep it out of source control.
 
 1. Docker Desktop is running.
 2. `docker compose up -d` finishes without errors.
-3. PostgreSQL responds on `localhost:5435`.
+3. PostgreSQL responds on `103.86.177.181:5437`.
 4. Redis responds on `localhost:6379`.
 5. MinIO responds on ports `9000` and `9001`.
 6. Judge0 responds on `localhost:2358`.
 7. The backend starts on port `8000`.
 8. The client can reach the backend API.
+
+## Profile Management System
+
+ProctorShield now includes a **complete profile management system** for students and teachers:
+
+### Features
+- ✅ Upload profile photos for face verification during exams
+- ✅ Edit personal information (name, email, phone, roll number, branch, section)
+- ✅ Secure file storage with user authentication
+- ✅ Integration with exam proctoring for identity verification
+
+### How It Works
+1. Students/teachers access their **Profile** tab in the portal
+2. Upload a clear, frontal face photo (JPG/PNG, max 5MB)
+3. Profile photo is stored in `/backend/student_photos/` or `/backend/teacher_photos/`
+4. During exams, face verification compares the student's current face with their profile photo
+5. Ensures only registered students take exams
+
+### API Endpoints
+**Students:**
+- `GET /api/v1/student/profile` - Get profile info
+- `POST /api/v1/student/upload-photo` - Upload profile photo
+- `PUT /api/v1/student/profile` - Update profile information
+
+**Teachers:**
+- `GET /api/v1/teacher/profile` - Get profile info
+- `POST /api/v1/teacher/upload-photo` - Upload profile photo
+- `PUT /api/v1/teacher/profile` - Update profile information
+
+### Documentation
+See [PROFILE_SYSTEM_GUIDE.md](./PROFILE_SYSTEM_GUIDE.md) for detailed usage instructions and [PROFILE_MANAGEMENT.md](./PROFILE_MANAGEMENT.md) for technical documentation.
 
 ## Troubleshooting
 
@@ -214,7 +245,7 @@ Make sure `egress.yaml` contains `redis.address: redis:6379`. Without that Redis
 
 ### Backend cannot connect to PostgreSQL
 
-Check that Docker is running and that the backend is using the mapped host port `5435`.
+Check that PostgreSQL is running on `103.86.177.181:5437` and that the backend is using the ERP connection string.
 
 ### Tauri or Rust build failures on Windows
 

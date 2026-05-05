@@ -10,10 +10,6 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 5173,
     strictPort: false,
-    https: {
-      key: fs.readFileSync(path.resolve(__dirname, 'cert.key')),
-      cert: fs.readFileSync(path.resolve(__dirname, 'cert.crt')),
-    },
     allowedHosts: true,
     // Proxy all /ws/* requests to the FastAPI backend.
     proxy: {
@@ -24,11 +20,6 @@ export default defineConfig({
         secure: false,
       },
       '/api': {
-        target: 'http://127.0.0.1:8000',
-        changeOrigin: true,
-        secure: false,
-      },
-      '/student': {
         target: 'http://127.0.0.1:8000',
         changeOrigin: true,
         secure: false,

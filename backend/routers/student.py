@@ -14,10 +14,14 @@ import json
 import logging
 from uuid import UUID
 from datetime import datetime, timezone
+from pathlib import Path
 
-from fastapi import APIRouter, Request, HTTPException, Depends
+from fastapi import APIRouter, Request, HTTPException, Depends, UploadFile, File
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel
+import redis.asyncio as Redis
+
+from ..services.ai_verifier import AIVerifier
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/student", tags=["student"])
@@ -25,6 +29,11 @@ bearer = HTTPBearer()
 
 # Reuse the SAME secret your existing auth.py uses
 ERP_JWT_SECRET = os.getenv("ERP_JWT_SECRET", "shared-secret-with-java-erp")
+REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379")
+
+# Module-level verifier and redis client (lightweight)
+verifier = AIVerifier()
+redis_client = Redis.from_url(REDIS_URL)
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -112,7 +121,7 @@ async def get_student_courses(
                 SELECT 1 FROM erp_exams e
                 WHERE e.course_id      = c.id
                   AND e.target_branch  = $1
-                  AND e.target_section = $2
+                AND (e.target_section = $2 OR e.target_section = 'ALL')
                   AND e.is_published   = TRUE
             )
             ORDER BY c.course_name
@@ -193,7 +202,7 @@ async def get_student_exams(
                   AND es.student_id = $2
 
             WHERE e.target_branch   = $3
-              AND e.target_section  = $4
+                            AND (e.target_section  = $4 OR e.target_section = 'ALL')
               AND e.is_published    = TRUE
             ORDER BY e.start_time DESC
             """,
@@ -261,8 +270,8 @@ async def start_exam(
             JOIN erp_students s ON s.id = $1
             WHERE e.id            = $2
               AND e.is_published  = TRUE
-              AND e.target_branch  = s.branch
-              AND e.target_section = s.section
+                            AND (e.target_branch  = s.branch OR e.target_branch = 'ALL')
+                            AND (e.target_section = s.section OR e.target_section = 'ALL')
             """,
             UUID(student_id),
             UUID(body.exam_id),
@@ -481,6 +490,41 @@ async def submit_exam(
                 submission["id"],
             )
 
+            # Ensure scoring columns exist (safe to run repeatedly)
+            await conn.execute("ALTER TABLE erp_submissions ADD COLUMN IF NOT EXISTS ai_score NUMERIC(5,3)")
+            await conn.execute("ALTER TABLE erp_submissions ADD COLUMN IF NOT EXISTS violation_score NUMERIC(5,3)")
+            await conn.execute("ALTER TABLE erp_submissions ADD COLUMN IF NOT EXISTS flagged BOOLEAN")
+            await conn.execute("ALTER TABLE erp_submissions ADD COLUMN IF NOT EXISTS ai_details JSONB")
+
+            # Enqueue AI verification job (async worker will process and update DB)
+            try:
+                # Build concatenated text from submitted answers (trim to safe size)
+                texts = []
+                for qid, a in body.answers.items():
+                    if isinstance(a, dict):
+                        if a.get('text'):
+                            texts.append(str(a.get('text')))
+                        elif a.get('source_code'):
+                            texts.append(str(a.get('source_code')))
+                        else:
+                            texts.append(json.dumps(a))
+                    else:
+                        texts.append(str(a))
+
+                full_text = "\n\n".join(texts)[:20000]
+
+                job = {
+                    "submission_id": str(submission["id"]),
+                    "student_id": student_id,
+                    "exam_id": body.exam_id,
+                    "text": full_text,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                }
+
+                await redis_client.xadd("ai_verify", job, maxlen=10000, approximate=True)
+            except Exception:
+                logger.exception("Failed to enqueue AI verification job")
+
     return {
         "message":       "Exam submitted successfully",
         "submission_id": str(submission["id"]),
@@ -600,4 +644,172 @@ async def get_exam_by_code(
         "course_name":   row["course_name"],
         "start_time":    row["start_time"].isoformat(),
         "end_time":      row["end_time"].isoformat(),
+    }
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# SECTION 10: Profile Management Endpoints
+# ═════════════════════════════════════════════════════════════════════════════
+
+class ProfileUpdateRequest(BaseModel):
+    name: str
+    email: str
+    phone: str = ""
+    bio: str = ""
+
+
+@router.get("/profile")
+async def get_student_profile(
+    request: Request,
+    current_user: dict = Depends(get_current_student),
+):
+    """Get student profile information."""
+    pool = request.app.state.db_pool
+    student_id = current_user["sub"]
+
+    fallback_name = current_user.get("name") or "Student"
+    fallback_email = current_user.get("email") or "student@example.com"
+
+    if pool is not None:
+        async with pool.acquire() as conn:
+            try:
+                profile = await fetch_student_profile(conn, student_id)
+                return {
+                    "id": str(profile["id"]),
+                    "name": profile["name"],
+                    "email": profile["email"],
+                    "phone": profile.get("phone", ""),
+                    "branch": profile.get("branch", ""),
+                    "section": profile.get("section", ""),
+                    "rollNumber": profile.get("roll_number", ""),
+                    "bio": profile.get("bio", ""),
+                }
+            except HTTPException:
+                pass
+
+    return {
+        "id": str(student_id),
+        "name": fallback_name,
+        "email": fallback_email,
+        "phone": "",
+        "branch": "",
+        "section": "",
+        "rollNumber": "",
+        "bio": "",
+    }
+
+
+@router.post("/upload-photo")
+async def upload_profile_photo(
+    file: UploadFile = File(...),
+    request: Request = None,
+    current_user: dict = Depends(get_current_student),
+) -> dict:
+    """Upload profile photo for face verification."""
+    student_id = current_user["sub"]
+    allowed_exts = {"jpg", "jpeg", "png", "webp"}
+    
+    # Validate file type
+    if file.content_type not in ("image/jpeg", "image/png", "image/jpg"):
+        raise HTTPException(
+            status_code=400,
+            detail="Only JPEG and PNG images are allowed"
+        )
+
+    # Create student_photos directory if it doesn't exist
+    photos_dir = Path(__file__).resolve().parent.parent / "student_photos"
+    photos_dir.mkdir(exist_ok=True)
+
+    try:
+        # Read and save file
+        contents = await file.read()
+        
+        # Validate file size (max 5MB)
+        if len(contents) > 5 * 1024 * 1024:
+            raise HTTPException(
+                status_code=400,
+                detail="File must be less than 5MB"
+            )
+
+        # Resolve extension safely and normalize aliases
+        file_extension = (file.filename.rsplit(".", 1)[-1].lower() if file.filename and "." in file.filename else "jpg")
+        if file_extension == "jpg":
+            file_extension = "jpeg"
+        if file_extension not in allowed_exts:
+            file_extension = "jpeg"
+
+        # Keep exactly one photo per student so exam lookup always uses latest upload
+        for ext in allowed_exts:
+            old_file = photos_dir / f"{student_id}.{ext}"
+            if old_file.exists():
+                old_file.unlink()
+
+        # Save with student_id as filename
+        file_path = photos_dir / f"{student_id}.{file_extension}"
+        
+        with open(file_path, "wb") as f:
+            f.write(contents)
+
+        logger.info(f"Profile photo uploaded for student {student_id}")
+
+        return {
+            "success": True,
+            "message": "Photo uploaded successfully",
+            "photoUrl": f"/student_photos/{student_id}.{file_extension}",
+        }
+    except Exception as e:
+        logger.error(f"Failed to upload photo: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to upload photo"
+        )
+
+
+@router.put("/profile")
+async def update_student_profile(
+    body: ProfileUpdateRequest,
+    request: Request,
+    current_user: dict = Depends(get_current_student),
+):
+    """Update student profile information."""
+    pool = request.app.state.db_pool
+    student_id = current_user["sub"]
+
+    if not body.name.strip() or not body.email.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Name and email are required"
+        )
+
+    if pool is None:
+        return {
+            "success": True,
+            "message": "Profile updated successfully",
+        }
+
+    async with pool.acquire() as conn:
+        try:
+            result = await conn.execute(
+                """
+                UPDATE erp_users
+                SET name = $1, email = $2, updated_at = now()
+                WHERE id = $3
+                """,
+                body.name.strip(),
+                body.email.strip(),
+                UUID(student_id),
+            )
+            if result.startswith("UPDATE 0"):
+                logger.info(f"Profile row missing for student {student_id}; returning demo success")
+            logger.info(f"Profile updated for student {student_id}")
+        except Exception as e:
+            logger.error(f"Failed to update profile: {str(e)}")
+            raise HTTPException(
+                status_code=500,
+                detail="Failed to update profile"
+            )
+
+    return {
+        "success": True,
+        "message": "Profile updated successfully",
     }

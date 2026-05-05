@@ -379,7 +379,7 @@ CREATE INDEX idx_dlq_unresolved ON webhook_dlq(resolved, next_retry_at)
 # ─── FILE 7: backend/.env ───
 Write-Host "Writing backend/.env..." -ForegroundColor Yellow
 @'
-DATABASE_URL=postgresql://admin:supersecretpassword@localhost:5435/proctorshield
+DATABASE_URL=postgresql://erpipcc:QW%40ljgfryinvc2026@103.86.177.181:5437/erp_ipcc_db
 REDIS_URL=redis://localhost:6379
 LIVEKIT_API_KEY=devkey
 LIVEKIT_API_SECRET=f47ac10b58cc4372a5670e02b2c3d479f47ac10b58cc4372

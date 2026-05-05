@@ -1,7 +1,8 @@
 import os
 import asyncio
 import logging
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+import json
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Request, HTTPException
 from redis.asyncio import Redis
 
 router = APIRouter()
@@ -40,3 +41,29 @@ async def admin_websocket(websocket: WebSocket):
         await pubsub.unsubscribe("admin_live_alerts")
         await pubsub.close()
         await redis_client.close()
+
+
+
+@router.post("/api/v1/admin/emit-flag")
+async def emit_flag(request: Request):
+    """Helper test endpoint: publish a submission_flagged event to Redis.
+
+    Accepts JSON body with fields: submission_id, student_id, ai_score, violation_score, flagged
+    """
+    redis_client = Redis.from_url(os.getenv('REDIS_URL', 'redis://localhost:6379'))
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="invalid json")
+
+    payload = {
+        "type": "submission_flagged",
+        "submission_id": body.get('submission_id', 'demo-sub'),
+        "student_id": body.get('student_id', 'demo-stu'),
+        "ai_score": float(body.get('ai_score', 0.0)),
+        "violation_score": float(body.get('violation_score', 0.0)),
+        "flagged": bool(body.get('flagged', True)),
+    }
+    await redis_client.publish('admin_live_alerts', json.dumps(payload))
+    await redis_client.close()
+    return {"ok": True, "payload": payload}

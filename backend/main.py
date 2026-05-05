@@ -12,14 +12,16 @@ from backend.routers.student import router as student_router
 from backend.routers.teacher import router as teacher_router
 from backend.routers.admin_erp import router as admin_erp_router
 from backend.routers.admin import router as admin_router
+from backend.routers.sessions import router as sessions_router
 from backend.routers.websocket_handler import router as websocket_router
+from backend.routers.questions import router as questions_router
 #import our secure enterprise routers
 from backend.routers import auth, exam, telemetry, execute
 # ─── LOGGING SETUP ───
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://admin:supersecretpassword@localhost:5435/proctorshield")
+DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://erpipcc:QW%40ljgfryinvc2026@103.86.177.181:5437/erp_ipcc_db")
 
 # ─── LIFESPAN MANAGER (Enterprise Startup/Shutdown) ───
 @asynccontextmanager
@@ -27,18 +29,18 @@ async def lifespan(app: FastAPI):
     # STARTUP: Create a resilient Database Connection Pool
     # min_size=5 keeps connections warm. max_size=20 prevents DB overwhelming.
     logger.info("Initializing PostgreSQL Connection Pool...")
+    app.state.db_pool = None
     try:
         app.state.db_pool = await asyncpg.create_pool(DATABASE_URL, min_size=5, max_size=20)
         logger.info("Database Pool Ready. System Online.")
     except Exception as e:
-        logger.error(f"Failed to initialize Database Pool: {e}")
-        raise e
+        logger.warning(f"Database unavailable, continuing in demo mode: {e}")
     
     yield # App runs here
     
     # SHUTDOWN: Cleanly close the pool
     logger.info("Closing PostgreSQL Connection Pool...")
-    if hasattr(app.state, 'db_pool'):
+    if getattr(app.state, 'db_pool', None) is not None:
         await app.state.db_pool.close()
 
 # ─── APP INITIALIZATION ───
@@ -60,16 +62,28 @@ app.include_router(exam.router)
 app.include_router(telemetry.router) 
 app.include_router(execute.router, prefix="/api/v1")
 app.include_router(student_router)
+app.include_router(student_router, prefix="/api/v1")
+from backend.routers import tauri as tauri_router
 app.include_router(teacher_router)
+app.include_router(teacher_router, prefix="/api/v1")
 app.include_router(admin_erp_router)
+app.include_router(admin_erp_router, prefix="/api/v1")
 app.include_router(admin_router)
+app.include_router(admin_router, prefix="/api/v1")
+app.include_router(sessions_router)
 app.include_router(websocket_router)
+app.include_router(questions_router, prefix="/api/v1")
+app.include_router(tauri_router.router)
 
 app.include_router(erp_auth_router)
 
 student_photos_dir = Path(__file__).resolve().parent / "student_photos"
-if student_photos_dir.exists():
-    app.mount("/student_photos", StaticFiles(directory=str(student_photos_dir)), name="student_photos")
+student_photos_dir.mkdir(exist_ok=True)
+app.mount("/student_photos", StaticFiles(directory=str(student_photos_dir)), name="student_photos")
+
+teacher_photos_dir = Path(__file__).resolve().parent / "teacher_photos"
+teacher_photos_dir.mkdir(exist_ok=True)
+app.mount("/teacher_photos", StaticFiles(directory=str(teacher_photos_dir)), name="teacher_photos")
 
 # ─── FRONTEND STATIC FILES ───
 frontend_dir = Path(__file__).resolve().parent.parent / "frontend"

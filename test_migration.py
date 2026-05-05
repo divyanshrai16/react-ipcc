@@ -3,7 +3,7 @@ import asyncio
 
 async def test():
     conn = await asyncpg.connect(
-        'postgresql://admin:supersecretpassword@localhost:5435/proctorshield'
+        'postgresql://erpipcc:QW%40ljgfryinvc2026@103.86.177.181:5437/erp_ipcc_db'
     )
     
     # Check if erp_branches table exists and has data

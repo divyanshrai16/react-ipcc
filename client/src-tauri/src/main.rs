@@ -134,10 +134,23 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            enforce_lockdown, 
+            enforce_lockdown,
             perform_integrity_check,
-            kill_prohibited_apps
+            kill_prohibited_apps,
+            get_launch_args
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+// Return any proctorshield:// launch URL passed to the app via command line
+#[tauri::command]
+fn get_launch_args() -> Option<String> {
+    use std::env;
+    for arg in env::args() {
+        if arg.starts_with("proctorshield://") {
+            return Some(arg);
+        }
+    }
+    None
 }

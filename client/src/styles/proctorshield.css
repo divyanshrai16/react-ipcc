@@ -1,0 +1,380 @@
+/* ═══════════════════════════════════════
+   PROCTORSHIELD THEME & DESIGN TOKENS
+═══════════════════════════════════════ */
+
+:root {
+  --bg: #07090f;
+  --surface: #0f1117;
+  --surface2: #161b25;
+  --surface3: #1c2333;
+  --border: rgba(255, 255, 255, 0.08);
+  --border2: rgba(255, 255, 255, 0.14);
+  --text: #e8eaf2;
+  --muted: #6b7280;
+  --muted2: #9ca3af;
+  --student: #4f8eff;
+  --student-dim: rgba(79, 142, 255, .12);
+  --teacher: #a78bfa;
+  --teacher-dim: rgba(167, 139, 250, .12);
+  --admin: #ff6b35;
+  --admin-dim: rgba(255, 107, 53, .12);
+  --green: #00e5a0;
+  --green-dim: rgba(0, 229, 160, .12);
+  --red: #ff4f6a;
+  --red-dim: rgba(255, 79, 106, .12);
+  --yellow: #ffb84f;
+  --yellow-dim: rgba(255, 184, 79, .12);
+  --purple: #a78bfa;
+  --purple-dim: rgba(167, 139, 250, .12);
+  --font-h: 'Syne', sans-serif;
+  --font-b: 'DM Sans', sans-serif;
+  --r: 12px;
+  --r-sm: 8px;
+  --r-lg: 18px;
+}
+
+/* LIGHT THEME */
+:root.light {
+  --bg: #f0f4f8;
+  --surface: #ffffff;
+  --surface2: #e8edf3;
+  --surface3: #dde3eb;
+  --border: rgba(0, 0, 0, 0.08);
+  --border2: rgba(0, 0, 0, 0.14);
+  --text: #1a202c;
+  --muted: #64748b;
+  --muted2: #475569;
+  --student: #2563eb;
+  --student-dim: rgba(37, 99, 235, 0.1);
+  --teacher: #7c3aed;
+  --teacher-dim: rgba(124, 58, 237, 0.1);
+  --admin: #2563eb;
+  --admin-dim: rgba(37, 99, 235, 0.1);
+  --green: #059669;
+  --green-dim: rgba(5, 150, 105, 0.1);
+  --red: #dc2626;
+  --red-dim: rgba(220, 38, 38, 0.1);
+  --yellow: #d97706;
+  --yellow-dim: rgba(217, 119, 6, 0.1);
+  --purple: #7c3aed;
+  --purple-dim: rgba(124, 58, 237, 0.1);
+  --card-glow: rgba(37, 99, 235, 0.06);
+}
+
+/* ═══════════════════════════════════════
+   ANIMATIONS
+═══════════════════════════════════════ */
+
+@keyframes drift {
+  to {
+    background-position: 56px 56px;
+  }
+}
+
+@keyframes gridDrift {
+  to {
+    background-position: 40px 40px;
+  }
+}
+
+@keyframes up {
+  from {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes blink {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* ═══════════════════════════════════════
+   BASE & UTILITIES
+═══════════════════════════════════════ */
+
+.bg-mesh {
+  background:
+    radial-gradient(ellipse 70% 50% at 15% 20%, rgba(79, 142, 255, .07) 0%, transparent 60%),
+    radial-gradient(ellipse 50% 60% at 85% 70%, rgba(167, 139, 250, .06) 0%, transparent 55%),
+    radial-gradient(ellipse 40% 40% at 50% 90%, rgba(0, 229, 160, .04) 0%, transparent 50%);
+}
+
+.bg-grid {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, .025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, .025) 1px, transparent 1px);
+  background-size: 56px 56px;
+  animation: drift 30s linear infinite;
+}
+
+.animate-rise {
+  animation: rise .55s cubic-bezier(.16, 1, .3, 1) both;
+}
+
+.animate-up {
+  animation: up .6s cubic-bezier(.16, 1, .3, 1) both;
+}
+
+.animate-blink {
+  animation: blink 1.4s ease-in-out infinite;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+  display: inline-block;
+  animation: blink 1.4s ease-in-out infinite;
+}
+
+/* Badge styles */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .6px;
+  padding: 3px 9px;
+  border-radius: 20px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.b-live {
+  background: var(--green-dim);
+  color: var(--green);
+  border: 1px solid rgba(0, 229, 160, .2);
+}
+
+.b-upcoming {
+  background: var(--student-dim);
+  color: var(--student);
+  border: 1px solid rgba(79, 142, 255, .2);
+}
+
+.b-done {
+  background: rgba(107, 114, 128, .12);
+  color: var(--muted2);
+  border: 1px solid rgba(107, 114, 128, .2);
+}
+
+.b-pending {
+  background: var(--yellow-dim);
+  color: var(--yellow);
+  border: 1px solid rgba(255, 184, 79, .2);
+}
+
+.b-draft {
+  background: var(--yellow-dim);
+  color: var(--yellow);
+  border: 1px solid rgba(255, 184, 79, .2);
+}
+
+.b-real {
+  background: var(--red-dim);
+  color: var(--red);
+}
+
+.b-practice {
+  background: var(--green-dim);
+  color: var(--green);
+}
+
+.b-student {
+  background: var(--student-dim);
+  color: var(--student);
+}
+
+.b-teacher {
+  background: var(--teacher-dim);
+  color: var(--teacher);
+}
+
+.b-admin {
+  background: var(--admin-dim);
+  color: var(--admin);
+}
+
+.b-active {
+  background: var(--green-dim);
+  color: var(--green);
+}
+
+.b-blocked {
+  background: var(--red-dim);
+  color: var(--red);
+}
+
+/* ═══════════════════════════════════════
+   LOGIN WRAPPER
+═══════════════════════════════════════ */
+
+.login-wrap {
+  display: flex;
+  gap: 0;
+  width: 860px;
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  border-radius: 24px;
+  overflow: hidden;
+  box-shadow: 0 40px 120px rgba(0, 0, 0, .7), 0 0 0 1px rgba(255, 255, 255, .04);
+  animation: up .6s cubic-bezier(.16, 1, .3, 1) both;
+}
+
+.login-left {
+  width: 380px;
+  flex-shrink: 0;
+  background: var(--surface2);
+  border-right: 1px solid var(--border);
+  padding: 48px 40px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+.login-left::before {
+  content: '';
+  position: absolute;
+  top: -60px;
+  right: -60px;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--role-color, rgba(79, 142, 255, .15)) 0%, transparent 70%);
+  transition: background .4s ease;
+}
+
+.login-right {
+  flex: 1;
+  padding: 48px 44px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+/* ═══════════════════════════════════════
+   LOGIN PAGE
+═══════════════════════════════════════ */
+
+.login-container {
+  position: relative;
+  z-index: 2;
+  width: 420px;
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  border-radius: 24px;
+  padding: 48px 40px;
+  box-shadow: 0 40px 100px rgba(0, 0, 0, .6);
+  animation: rise .55s cubic-bezier(.16, 1, .3, 1) both;
+}
+
+.role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.role-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: all .2s;
+  font-family: var(--font-b);
+}
+
+.role-btn:hover {
+  border-color: var(--border2);
+}
+
+.role-btn.on {
+  border-color: var(--role-color, var(--student));
+  background: var(--role-color-dim, rgba(79, 142, 255, .06));
+}
+
+.role-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  transition: all .2s;
+}
+
+.role-btn.on .role-icon {
+  background: var(--role-color-dim, var(--student-dim));
+  border-color: var(--role-color, var(--student));
+}
+
+.role-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--border2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  transition: all .2s;
+  flex-shrink: 0;
+}
+
+.role-btn.on .role-check {
+  background: var(--role-color, var(--student));
+  border-color: var(--role-color, var(--student));
+  color: #fff;
+}
+
+/* ═══════════════════════════════════════
+   SCROLLBAR
+═══════════════════════════════════════ */
+
+::-webkit-scrollbar {
+  width: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border2);
+  border-radius: 4px;
+}

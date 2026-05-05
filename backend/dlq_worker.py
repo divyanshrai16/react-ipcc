@@ -10,7 +10,7 @@ import asyncpg
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("DLQ_Worker")
 
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://admin:supersecretpassword@localhost:5435/proctorshield")
+DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://erpipcc:QW%40ljgfryinvc2026@103.86.177.181:5437/erp_ipcc_db")
 ERP_WEBHOOK_URL = os.getenv("ERP_WEBHOOK_URL", "http://localhost:8080/api/v1/exam-results")
 
 # Maximum times to retry before triggering a critical admin alert

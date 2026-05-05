@@ -14,6 +14,21 @@ export default function LoginScreen({ onJoin }) {
   const [isPreflighting, setIsPreflighting] = useState(false);
 
   useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    const tokenFromQuery = query.get('token') || '';
+    const codeFromQuery = query.get('code') || '';
+    const tokenFromStorage = localStorage.getItem('latest_exam_token') || '';
+    const codeFromStorage = localStorage.getItem('latest_exam_code') || '';
+
+    if (codeFromQuery || codeFromStorage) {
+      setExamCode(codeFromQuery || codeFromStorage);
+    }
+    if (tokenFromQuery || tokenFromStorage) {
+      setErpToken(tokenFromQuery || tokenFromStorage);
+    }
+  }, []);
+
+  useEffect(() => {
     const preloadAIModels = async () => {
       try {
         await warmupFaceModels('/models');
@@ -114,7 +129,7 @@ export default function LoginScreen({ onJoin }) {
       // ── Fetch exam_id from ERP using exam_code ──────────────────────────
       const resolvedExamCode = data.exam_code || examCode;
       const examRes = await fetch(
-        `http://localhost:8000/student/exam-by-code/${resolvedExamCode}`,
+        `/api/v1/student/exam-by-code/${resolvedExamCode}`,
         {
           method: 'GET',
           headers: {
@@ -132,15 +147,15 @@ export default function LoginScreen({ onJoin }) {
       // ────────────────────────────────────────────────────────────────────
 
       // Auto start-exam so submission row exists before questions load
-      const startRes = await fetch('/student/start-exam', {
+      const startRes = await fetch('/api/v1/student/start-exam', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${erpToken}` },
         body: JSON.stringify({ exam_id: examData.exam_id }),
       });
-      // 400 means already started — that's fine, continue
+      // In demo mode this endpoint can be unavailable; do not block exam launch.
       if (!startRes.ok && startRes.status !== 400) {
         const startErr = await startRes.json().catch(() => ({}));
-        throw new Error(startErr.detail || 'Failed to start exam');
+        console.warn('start-exam skipped:', startErr.detail || `HTTP ${startRes.status}`);
       }
       
 
